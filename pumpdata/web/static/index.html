@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pumpdata console</title>
+<style>
+:root{
+  --bg:#0a0c10; --panel:#11141a; --panel2:#161a22; --line:#1e2530;
+  --txt:#e6edf3; --dim:#7d8896; --dim2:#59636e;
+  --up:#00d18f; --down:#ff4d5e; --accent:#7cf6c4; --warn:#f5a623;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--txt); font:13px/1.45 -apple-system,BlinkMacSystemFont,
+  "Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ---------- top bar ---------- */
+header{
+  position:sticky;top:0;z-index:20;background:rgba(10,12,16,.92);
+  backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
+}
+.bar{display:flex;align-items:center;gap:18px;padding:10px 16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.2px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--up);
+  box-shadow:0 0 10px var(--up);animation:pulse 2.4s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.tabs{display:flex;gap:4px;background:var(--panel);padding:3px;border-radius:9px}
+.tab{padding:5px 13px;border-radius:7px;color:var(--dim);cursor:pointer;
+  font-weight:600;font-size:12px;letter-spacing:.3px;border:0;background:none;
+  transition:.15s}
+.tab:hover{color:var(--txt)}
+.tab.on{background:var(--panel2);color:var(--accent);box-shadow:0 0 0 1px var(--line)}
+.spacer{flex:1}
+.meta{color:var(--dim);font-size:11px}
+
+/* ---------- stat strip ---------- */
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.stat{background:var(--bg);padding:9px 16px}
+.stat .k{color:var(--dim2);font-size:10px;text-transform:uppercase;
+  letter-spacing:.9px;margin-bottom:3px}
+.stat .v{font-size:17px;font-weight:650;font-family:var(--mono)}
+.stat .s{color:var(--dim);font-size:10px;margin-top:1px}
+
+/* ---------- layout ---------- */
+main{display:grid;grid-template-columns:1fr 372px;gap:14px;padding:14px;
+  align-items:start}
+@media(max-width:1140px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:11px;
+  overflow:hidden}
+.card h2{margin:0;padding:11px 14px;font-size:12px;font-weight:650;
+  letter-spacing:.5px;color:var(--dim);text-transform:uppercase;
+  border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.card h2 .badge{font-size:10px;padding:2px 7px;border-radius:20px;
+  background:var(--panel2);color:var(--accent);text-transform:none;
+  letter-spacing:0}
+
+/* ---------- table ---------- */
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{position:sticky;top:0;background:var(--panel);color:var(--dim2);
+  font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.7px;
+  text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);
+  white-space:nowrap;cursor:pointer;user-select:none}
+th:first-child,td:first-child{text-align:left;padding-left:14px}
+th:hover{color:var(--txt)}
+th .arw{opacity:.5;font-size:9px}
+td{padding:7px 10px;text-align:right;border-bottom:1px solid rgba(30,37,48,.55);
+  white-space:nowrap;font-family:var(--mono);font-variant-numeric:tabular-nums}
+tbody tr{transition:background .1s}
+tbody tr:hover{background:var(--panel2)}
+.tok{display:flex;align-items:center;gap:9px;font-family:inherit}
+.ico{width:26px;height:26px;border-radius:7px;flex:0 0 26px;display:grid;
+  place-items:center;font-size:10px;font-weight:700;color:#08131a;
+  background:linear-gradient(135deg,var(--accent),#4bb3ff)}
+.sym{font-weight:650;letter-spacing:.2px}
+.nm{color:var(--dim2);font-size:10.5px;max-width:150px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--dim)}
+.pill{padding:1px 6px;border-radius:5px;font-size:11px}
+.pill.up{background:rgba(0,209,143,.11)} .pill.down{background:rgba(255,77,94,.11)}
+.risk{color:var(--warn)}
+.empty{padding:34px 16px;text-align:center;color:var(--dim2)}
+.spark{display:block}
+
+/* ---------- side ---------- */
+.side{display:flex;flex-direction:column;gap:14px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 14px;
+  font-size:12px;border-bottom:1px solid rgba(30,37,48,.5)}
+.row:last-child{border-bottom:0}
+.row .k{color:var(--dim)} .row .v{font-family:var(--mono);font-weight:600}
+.note{padding:9px 14px;color:var(--dim2);font-size:11px;line-height:1.5;
+  border-bottom:1px solid var(--line)}
+.sig{display:flex;align-items:center;gap:9px;padding:7px 14px;
+  border-bottom:1px solid rgba(30,37,48,.5)}
+.sig .rank{width:17px;color:var(--dim2);font-family:var(--mono);font-size:11px}
+.sig .sc{margin-left:auto;font-family:var(--mono);color:var(--accent);
+  font-weight:650}
+.warnbox{margin:0;padding:10px 14px;background:rgba(245,166,35,.07);
+  border-bottom:1px solid var(--line);color:#e8c17a;font-size:11px;line-height:1.55}
+footer{padding:10px 16px 26px;color:var(--dim2);font-size:11px;line-height:1.6}
+code{font-family:var(--mono);background:var(--panel2);padding:1px 5px;
+  border-radius:4px;color:var(--accent);font-size:11px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="bar">
+    <div class="brand"><span class="dot"></span> pumpdata <span class="meta">console</span></div>
+    <div class="tabs" id="chains"></div>
+    <div class="tabs" id="tfs">
+      <button class="tab on" data-tf="1h">1h</button>
+      <button class="tab" data-tf="1m">1m</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="meta" id="clock">—</div>
+  </div>
+  <div class="strip" id="strip"></div>
+</header>
+
+<main>
+  <div class="card">
+    <h2>Trending <span class="badge" id="chainlbl">sol</span>
+      <span class="badge" id="cnt">0</span></h2>
+    <div class="wrap"><table>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="rows"><tr><td class="empty" colspan="12">loading…</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h2>Model signals <span class="badge">top 10</span></h2>
+      <div class="note" id="signote">loading…</div>
+      <div id="sigs"></div>
+    </div>
+    <div class="card">
+      <h2>Paper trading <span class="badge">out-of-sample</span></h2>
+      <div id="paper"><div class="empty">loading…</div></div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Data: pump.fun via Solana RPC <code>logsSubscribe</code>; SOL / BSC / Robinhood via
+  <code>gmgn-cli</code>. All model numbers are walk-forward out-of-sample with
+  purge + embargo. Paper trading only — nothing here places an order.
+</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const CHAINS = ["sol","bsc","robinhood"];
+let chain = "sol", tf = "1h", sortKey = null, sortDir = -1, rows = [];
+
+const nf = (n, d=2) => (n==null||isNaN(n)) ? "—" : Number(n).toLocaleString("en-US",
+  {minimumFractionDigits:d, maximumFractionDigits:d});
+function money(n){
+  if(n==null||isNaN(n)) return "—";
+  const a=Math.abs(n);
+  if(a>=1e9) return "$"+(n/1e9).toFixed(2)+"B";
+  if(a>=1e6) return "$"+(n/1e6).toFixed(2)+"M";
+  if(a>=1e3) return "$"+(n/1e3).toFixed(1)+"K";
+  return "$"+n.toFixed(a<1?4:2);
+}
+function px(n){
+  if(n==null||isNaN(n)) return "—";
+  if(n===0) return "0";
+  if(n<0.000001) return n.toExponential(2);
+  if(n<1) return n.toPrecision(4);
+  return n.toFixed(4);
+}
+function pct(n){
+  if(n==null||isNaN(n)) return '<span class="flat">—</span>';
+  const c = n>0?"up":(n<0?"down":"flat");
+  return `<span class="pill ${c}">${n>0?"+":""}${n.toFixed(1)}%</span>`;
+}
+function ago(ts){
+  if(!ts) return "—";
+  const s = Math.max(0, Date.now()/1000 - ts);
+  if(s<60) return Math.round(s)+"s";
+  if(s<3600) return Math.round(s/60)+"m";
+  if(s<86400) return Math.round(s/3600)+"h";
+  return Math.round(s/86400)+"d";
+}
+function spark(vals){
+  if(!vals||vals.length<2) return "";
+  const v = vals.filter(x=>x!=null&&!isNaN(x));
+  if(v.length<2) return "";
+  const w=64,h=20,mn=Math.min(...v),mx=Math.max(...v),rg=(mx-mn)||1;
+  const pts = v.map((y,i)=>`${(i/(v.length-1)*w).toFixed(1)},${(h-((y-mn)/rg)*h).toFixed(1)}`).join(" ");
+  const col = v[v.length-1]>=v[0] ? "var(--up)" : "var(--down)";
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.4"
+      stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+
+const COLS = [
+  {k:"symbol",  t:"Token",  fmt:r=>`<div class="tok">
+      <div class="ico">${(r.symbol||"?").slice(0,3).toUpperCase()}</div>
+      <div><div class="sym">${esc(r.symbol||"—")}</div>
+      <div class="nm">${esc(r.name||"")}</div></div></div>`},
+  {k:"spark",   t:"",       sortable:false, fmt:r=>spark(r.spark)},
+  {k:"price",   t:"Price",  fmt:r=>px(r.price)},
+  {k:"chg_1m",  t:"1m",     fmt:r=>pct(r.chg_1m)},
+  {k:"chg_5m",  t:"5m",     fmt:r=>pct(r.chg_5m)},
+  {k:"chg_1h",  t:"1h",     fmt:r=>pct(r.chg_1h)},
+  {k:"volume",  t:"Volume", fmt:r=>money(r.volume)},
+  {k:"liquidity",t:"Liq",   fmt:r=>money(r.liquidity)},
+  {k:"market_cap",t:"MCap", fmt:r=>money(r.market_cap)},
+  {k:"swaps",   t:"Swaps",  fmt:r=>nf(r.swaps,0)},
+  {k:"holder_count",t:"Holders",fmt:r=>nf(r.holder_count,0)},
+  {k:"top_10_holder_rate",t:"Top10",
+    fmt:r=>r.top_10_holder_rate==null?"—":
+      `<span class="${r.top_10_holder_rate>0.5?'risk':''}">${(r.top_10_holder_rate*100).toFixed(0)}%</span>`},
+  {k:"rug_ratio",t:"Rug",
+    fmt:r=>r.rug_ratio==null?"—":
+      `<span class="${r.rug_ratio>0.3?'risk':''}">${(r.rug_ratio*100).toFixed(0)}%</span>`},
+  // Transfer tax is EVM-only. On Solana the concept does not exist, so an
+  // em-dash there is correct and a "0%" would be a lie by implication.
+  {k:"tax", t:"Tax",
+    fmt:r=>{
+      if(chain==="sol") return '<span class="flat">n/a</span>';
+      const t=(r.buy_tax||0)+(r.sell_tax||0);
+      if(!isFinite(t)) return "—";
+      const c = t>=0.10 ? "risk" : (t>0 ? "" : "flat");
+      return `<span class="${c}">${(t*100).toFixed(1)}%</span>`;
+    }},
+  {k:"is_honeypot", t:"Trap",
+    fmt:r=>{
+      if(chain==="sol") return '<span class="flat">n/a</span>';
+      const h=String(r.is_honeypot??"").toLowerCase();
+      return (h==="1"||h==="yes"||h==="true")
+        ? '<span class="risk">HONEYPOT</span>' : '<span class="flat">ok</span>';
+    }},
+  {k:"smart_degen_count",t:"Smart",fmt:r=>nf(r.smart_degen_count,0)},
+  {k:"creation_timestamp",t:"Age",fmt:r=>ago(r.creation_timestamp)},
+];
+function esc(s){return String(s??"").replace(/[<>&"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c]))}
+
+function renderHead(){
+  $("#head").innerHTML = COLS.map(c=>{
+    const a = sortKey===c.k ? `<span class="arw">${sortDir<0?"▼":"▲"}</span>` : "";
+    return `<th data-k="${c.k}" ${c.sortable===false?'style="cursor:default"':""}>${c.t} ${a}</th>`;
+  }).join("");
+  $("#head").querySelectorAll("th").forEach(th=>{
+    const c = COLS.find(x=>x.k===th.dataset.k);
+    if(c && c.sortable===false) return;
+    th.onclick = ()=>{
+      if(sortKey===th.dataset.k) sortDir*=-1; else {sortKey=th.dataset.k;sortDir=-1;}
+      renderHead(); renderRows();
+    };
+  });
+}
+function renderRows(){
+  const tb = $("#rows");
+  if(!rows.length){ tb.innerHTML=`<tr><td class="empty" colspan="${COLS.length}">
+    no snapshots yet — run <code>pumpdata gmgn-poll</code> then <code>gmgn-load</code></td></tr>`; return; }
+  let r = rows.slice();
+  if(sortKey) r.sort((a,b)=>{
+    const x=a[sortKey], y=b[sortKey];
+    if(x==null) return 1; if(y==null) return -1;
+    return (x>y?1:x<y?-1:0)*sortDir;
+  });
+  tb.innerHTML = r.map(row=>`<tr>${COLS.map(c=>`<td>${c.fmt(row)}</td>`).join("")}</tr>`).join("");
+  $("#cnt").textContent = r.length;
+}
+
+async function get(u){ const r = await fetch(u); return r.json(); }
+
+async function loadOverview(){
+  const o = await get("/api/overview");
+  const s = [];
+  if(o.pump) s.push(["pump.fun trades", nf(o.pump.trades,0),
+      `${nf(o.pump.mints,0)} mints seen`]);
+  if(o.pump) s.push(["your data lag", nf(o.pump.lag_median_s,2)+"s",
+      "median behind chain"]);
+  if(o.pump_tx) s.push(["tx failure rate",
+      (o.pump_tx.fail_rate*100).toFixed(1)+"%",
+      `${nf(o.pump_tx.failed,0)} failed`]);
+  if(o.pump_funnel) s.push(["graduation rate",
+      (o.pump_funnel.grad_rate*100).toFixed(2)+"%",
+      `${o.pump_funnel.graduated}/${o.pump_funnel.launches} launches`]);
+  if(o.panel) s.push(["panel snapshots", nf(o.panel.snapshots,0),
+      `${nf(o.panel.tokens,0)} tokens · ${o.chains?.length||0} chains`]);
+  if(o.panel) s.push(["last snapshot", ago(o.panel.last_ts)+" ago", "gmgn multi-chain"]);
+  $("#strip").innerHTML = s.map(([k,v,sub])=>
+    `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>
+     <div class="s">${sub}</div></div>`).join("");
+}
+
+async function loadTokens(){
+  rows = await get(`/api/tokens?chain=${chain}&tf=${tf}&limit=100`);
+  $("#chainlbl").textContent = chain;
+  renderRows();
+}
+
+async function loadSignals(){
+  const d = await get("/api/signals?k=10");
+  if(d.error){ $("#signote").textContent = d.error; $("#sigs").innerHTML=""; return; }
+  $("#signote").textContent = d.note || "";
+  const s = d.summary;
+  let head = "";
+  if(s) head = `<div class="row"><span class="k">out-of-sample IC</span>
+      <span class="v">${nf(s.ic_mean,4)}</span></div>
+    <div class="row"><span class="k">IC hit rate</span>
+      <span class="v">${(s.ic_hit*100).toFixed(0)}%</span></div>`;
+  $("#sigs").innerHTML = head + (d.signals||[]).map((r,i)=>
+    `<div class="sig"><span class="rank">${i+1}</span>
+      <div><div class="sym">${esc(r.symbol||"—")}</div>
+      <div class="nm">${esc(r.chain)} · ${money(r.liquidity)} liq</div></div>
+      <span class="sc">${nf(r.score,4)}</span></div>`).join("")
+    || `<div class="empty">no signals yet</div>`;
+}
+
+async function loadPaper(){
+  const d = await get("/api/paper?k=5");
+  const el = $("#paper");
+  if(d.error){ el.innerHTML = `<div class="empty">${esc(d.error)}</div>`; return; }
+  const st = d.stats || {};
+  const sens = d.sensitivity || [];
+  const chains = d.by_chain || [];
+  el.innerHTML = `
+    <p class="warnbox">Gross vs net is the whole story. If only
+      <b>frictionless</b> is profitable, the edge is smaller than the cost of
+      trading it.</p>
+    ${sens.map(r=>`<div class="row">
+      <span class="k">${r.preset}</span>
+      <span class="v ${r.mean_net_ret>0?'up':'down'}">
+        ${(r.mean_net_ret*100).toFixed(2)}% <span class="flat">net/trade</span>
+      </span></div>`).join("")}
+    <div class="row"><span class="k">trades</span>
+      <span class="v">${nf(st.n_trades,0)}</span></div>
+    <div class="row"><span class="k">win rate (net)</span>
+      <span class="v">${st.win_rate_net==null?"—":(st.win_rate_net*100).toFixed(1)+"%"}</span></div>
+    <div class="row"><span class="k">mean cost / trade</span>
+      <span class="v">${st.mean_cost_frac==null?"—":(st.mean_cost_frac*100).toFixed(2)+"%"}</span></div>
+    ${chains.length ? `
+      <p class="note" style="border-top:1px solid var(--line)">
+        Per chain — the aggregate above hides this. A chain can lead on gross
+        return and still lose after its own transfer tax and gas.</p>
+      <div class="wrap"><table>
+        <thead><tr><th>Chain</th><th>N</th><th>Gross</th><th>Cost</th>
+          <th>Net</th><th>Tax</th></tr></thead>
+        <tbody>${chains.map(c=>`<tr>
+          <td>${esc(c.chain)}</td>
+          <td>${nf(c.n_trades,0)}</td>
+          <td class="${c.gross_ret>0?'up':'down'}">${(c.gross_ret*100).toFixed(2)}%</td>
+          <td>${(c.cost*100).toFixed(2)}%</td>
+          <td class="${c.net_ret>0?'up':'down'}"><b>${(c.net_ret*100).toFixed(2)}%</b></td>
+          <td class="${(c.avg_tax||0)>0.02?'risk':''}">${((c.avg_tax||0)*100).toFixed(2)}%</td>
+        </tr>`).join("")}</tbody></table></div>` : ""}`;
+}
+
+function initTabs(){
+  $("#chains").innerHTML = CHAINS.map((c,i)=>
+    `<button class="tab ${i===0?"on":""}" data-c="${c}">${c.toUpperCase()}</button>`).join("");
+  $("#chains").onclick = e=>{
+    const b = e.target.closest("[data-c]"); if(!b) return;
+    chain = b.dataset.c;
+    [...$("#chains").children].forEach(x=>x.classList.toggle("on",x===b));
+    loadTokens();
+  };
+  $("#tfs").onclick = e=>{
+    const b = e.target.closest("[data-tf]"); if(!b) return;
+    tf = b.dataset.tf;
+    [...$("#tfs").children].forEach(x=>x.classList.toggle("on",x===b));
+    loadTokens();
+  };
+}
+
+function tick(){ $("#clock").textContent = new Date().toLocaleTimeString(); }
+
+initTabs(); renderHead();
+loadOverview(); loadTokens(); loadSignals(); loadPaper(); tick();
+setInterval(tick, 1000);
+setInterval(()=>{ loadOverview(); loadTokens(); }, 15000);
+setInterval(()=>{ loadSignals(); loadPaper(); }, 90000);
+</script>
+</body>
+</html>

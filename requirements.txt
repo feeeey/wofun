@@ -1,0 +1,2 @@
+websockets>=13.0
+duckdb>=1.0
